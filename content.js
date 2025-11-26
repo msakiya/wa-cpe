@@ -3,25 +3,29 @@ function createDebugOverlay() {
     const overlay = document.createElement('div');
     overlay.id = 'wa-sender-debug';
     overlay.style.position = 'fixed';
-    overlay.style.bottom = '10px';
-    overlay.style.right = '10px';
-    overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.8)';
-    overlay.style.color = 'white';
-    overlay.style.padding = '10px';
-    overlay.style.borderRadius = '5px';
-    overlay.style.zIndex = '999999';
+    overlay.style.bottom = '20px';
+    overlay.style.right = '20px';
+    overlay.style.backgroundColor = '#333';
+    overlay.style.color = '#fff';
+    overlay.style.padding = '15px';
+    overlay.style.borderRadius = '8px';
+    overlay.style.zIndex = '9999999';
     overlay.style.fontFamily = 'monospace';
-    overlay.style.fontSize = '12px';
+    overlay.style.fontSize = '14px';
+    overlay.style.fontWeight = 'bold';
     overlay.style.pointerEvents = 'none';
+    overlay.style.boxShadow = '0 4px 6px rgba(0,0,0,0.3)';
+    overlay.style.maxWidth = '300px';
     overlay.innerText = 'WA Sender: Initializing...';
     document.body.appendChild(overlay);
     return overlay;
 }
 
-function updateDebugStatus(text) {
+function updateDebugStatus(text, type = 'info') {
     const overlay = document.getElementById('wa-sender-debug');
     if (overlay) {
         overlay.innerText = `WA Sender: ${text}`;
+        overlay.style.backgroundColor = type === 'error' ? '#d32f2f' : (type === 'success' ? '#388e3c' : '#333');
         console.log(`WA Sender: ${text}`);
     }
 }
@@ -39,41 +43,10 @@ function simulateClick(element) {
     });
 }
 
-// Helper to find button by SVG path
-function findSendButtonBySvg() {
-    // WhatsApp Send Icon SVG Path (approximate subset or full path)
-    // The path usually starts with 'M1.101' or similar, but let's look for the specific shape.
-    // A reliable way is to look for the data-icon="send" wrapper first, but if that fails,
-    // we search all paths.
-
-    // 1. Try standard data-icon
-    const iconSpan = document.querySelector('span[data-icon="send"]');
-    if (iconSpan) return iconSpan.closest('button');
-
-    // 2. Try searching for SVG paths that look like the send icon
-    // This is expensive so we only do it if needed.
-    const paths = document.querySelectorAll('path');
-    for (const path of paths) {
-        const d = path.getAttribute('d');
-        // This is a common fragment of the send icon path in WA
-        if (d && (d.includes('M1.101') || d.includes('M2.001') || d.includes('M4.01'))) {
-            // Note: These magic strings are based on common WA web versions. 
-            // If they change, this fallback fails.
-            // Let's try a more generic approach: look for the button containing the SVG
-            const svg = path.closest('svg');
-            if (svg) {
-                const btn = svg.closest('button');
-                if (btn) return btn;
-            }
-        }
-    }
-    return null;
-}
-
 // Main logic
 async function attemptSend() {
-    const overlay = createDebugOverlay();
-    updateDebugStatus('Starting...');
+    createDebugOverlay();
+    updateDebugStatus('Starting Strategy 4...');
 
     let attempts = 0;
     const maxAttempts = 60; // 30 seconds approx
@@ -81,22 +54,46 @@ async function attemptSend() {
     const interval = setInterval(() => {
         attempts++;
 
-        // 1. Try Enter Key Strategy first (it's fastest)
-        const inputBox = document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
-            document.querySelector('div[contenteditable="true"]');
+        // 1. Find ANY contenteditable div
+        // WhatsApp's input is usually a div with contenteditable="true"
+        // We filter for one that is likely the main chat input (often has a specific tab index or is in the footer)
+        const inputs = Array.from(document.querySelectorAll('div[contenteditable="true"]'));
+        let inputBox = null;
+
+        // Heuristic: The main input usually has a higher tab index or is deeper in the DOM structure of the main pane
+        // For now, let's pick the one that has text (if any) or just the last one found (often the footer input)
+        if (inputs.length > 0) {
+            // Prioritize input with text
+            inputBox = inputs.find(el => el.innerText.trim().length > 0);
+
+            // If no text found yet, maybe the text hasn't loaded? Or maybe we need to focus the main one.
+            // Let's default to the last one if none have text (often the chat input is last in DOM order of editables)
+            if (!inputBox) inputBox = inputs[inputs.length - 1];
+        }
 
         if (inputBox) {
             const text = inputBox.innerText.trim();
+            updateDebugStatus(`Found input. Text len: ${text.length}`);
+
             if (text.length > 0) {
-                updateDebugStatus('Input found with text. Sending Enter...');
+                updateDebugStatus('Text detected. Waking up React...', 'info');
 
                 inputBox.focus();
-                // Dispatch input event to ensure React knows about the text (just in case)
-                const inputEvent = new Event('input', { bubbles: true });
+
+                // "Wake up" React by simulating a text insertion (space) and then removal? 
+                // Or just a simple input event.
+                // Let's try dispatching a 'beforeinput' and 'input' event.
+                const inputEvent = new InputEvent('input', {
+                    bubbles: true,
+                    cancelable: true,
+                    inputType: 'insertText',
+                    data: ' '
+                });
                 inputBox.dispatchEvent(inputEvent);
 
-                // Dispatch Enter
-                const event = new KeyboardEvent('keydown', {
+                // Now try Enter
+                updateDebugStatus('Dispatching ENTER...', 'info');
+                const enterEvent = new KeyboardEvent('keydown', {
                     bubbles: true,
                     cancelable: true,
                     view: window,
@@ -105,36 +102,38 @@ async function attemptSend() {
                     key: 'Enter',
                     code: 'Enter'
                 });
-                inputBox.dispatchEvent(event);
+                inputBox.dispatchEvent(enterEvent);
 
-                updateDebugStatus('Enter sent. Waiting...');
                 clearInterval(interval);
+                updateDebugStatus('Enter sent. Waiting...', 'success');
 
-                // Wait a moment to see if it worked, then notify background
                 setTimeout(() => {
                     chrome.runtime.sendMessage({ type: 'MSG_SENT' });
-                    updateDebugStatus('Done (Enter strategy).');
                 }, 1000);
                 return;
             } else {
+                // Text not there yet?
                 updateDebugStatus(`Waiting for text... (${attempts})`);
             }
         } else {
             updateDebugStatus(`Searching for input... (${attempts})`);
         }
 
-        // 2. Fallback: Send Button
-        const sendBtn = findSendButtonBySvg();
-        if (sendBtn) {
-            updateDebugStatus('Send button found. Clicking...');
-            clearInterval(interval);
-
-            setTimeout(() => {
-                simulateClick(sendBtn);
-                updateDebugStatus('Clicked button.');
-                chrome.runtime.sendMessage({ type: 'MSG_SENT' });
-            }, 500);
-            return;
+        // 2. Fallback: Broad Button Search
+        // Look for any button in a footer-like container that has an SVG
+        const footer = document.querySelector('footer');
+        if (footer) {
+            const buttons = footer.querySelectorAll('button');
+            for (const btn of buttons) {
+                if (btn.querySelector('svg') || btn.querySelector('span[data-icon="send"]')) {
+                    updateDebugStatus('Found footer button. Clicking...', 'info');
+                    clearInterval(interval);
+                    simulateClick(btn);
+                    updateDebugStatus('Clicked button.', 'success');
+                    chrome.runtime.sendMessage({ type: 'MSG_SENT' });
+                    return;
+                }
+            }
         }
 
         // 3. Check for Invalid Phone Number Popup
@@ -142,14 +141,14 @@ async function attemptSend() {
         if (bodyText.includes('Phone number shared via url is invalid') ||
             bodyText.includes('El número de teléfono compartido a través de la dirección URL es inválido')) {
 
-            updateDebugStatus('Error: Invalid Number');
+            updateDebugStatus('Error: Invalid Number', 'error');
             clearInterval(interval);
             chrome.runtime.sendMessage({ type: 'MSG_INVALID' });
             return;
         }
 
         if (attempts >= maxAttempts) {
-            updateDebugStatus('Timeout. Failed to send.');
+            updateDebugStatus('Timeout. Failed.', 'error');
             clearInterval(interval);
             chrome.runtime.sendMessage({ type: 'MSG_INVALID' });
         }
@@ -158,5 +157,6 @@ async function attemptSend() {
 
 // Run when page loads
 if (window.location.href.includes('phone=')) {
-    attemptSend();
+    // Delay slightly to ensure DOM is ready
+    setTimeout(attemptSend, 1000);
 }
