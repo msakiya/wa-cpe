@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WA Sender</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+  <div class="container">
+    <h1>WHAT CPE</h1>
+
+    <div class="input-group">
+      <label for="numbers">Números de Teléfono (uno por línea)</label>
+      <textarea id="numbers" placeholder="Ejemplo:&#10;1234567890&#10;+1987654321"></textarea>
+      <div class="hint">Incluye código de país (ej. 1 para EE.UU., 34 para España)</div>
+    </div>
+
+    <div class="input-group">
+      <label for="message">Mensaje</label>
+      <textarea id="message" placeholder="Escribe tu mensaje aquí..."></textarea>
+    </div>
+
+    <div class="input-group">
+      <label for="delay">Retraso (segundos)</label>
+      <input type="number" id="delay" value="5" min="2">
+    </div>
+
+    <div class="actions">
+      <button id="startBtn" class="primary">Iniciar Envío</button>
+      <button id="stopBtn" class="secondary" disabled>Detener</button>
+    </div>
+
+    <div id="status" class="status-bar">Listo</div>
+    <div id="progress" class="progress-bar"></div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+
+</html>
